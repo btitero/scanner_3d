@@ -1,189 +1,350 @@
-# Scanner 3D de baixo custo — triangulação a laser com mesa giratória
 
-Webcam + laser de linha + mesa giratória (ESP32 e motor de passo). O objeto gira; em cada posição o
-programa fotografa com o laser apagado e aceso. Das fotos saem uma **nuvem de pontos bruta** (laser +
-silhuetas) e, depois, os **tratamentos** clássico e por deep learning, até a malha final (STL e STEP).
+# Scanner 3D de baixo custo: aquisição e processamento de nuvens de pontos
+
+**Trabalho de Conclusão de Curso (TCC)**  
+Engenharia de Sistemas Ciber-Físicos  
+Pontifícia Universidade Católica de São Paulo (PUC-SP)
+
+## 1. Descrição do projeto
+
+Este repositório reúne os códigos-fonte desenvolvidos para a aquisição, reconstrução e processamento de nuvens de pontos tridimensionais por meio de um scanner óptico de baixo custo, composto por câmera, laser de linha e mesa giratória automatizada.
+
+A reconstrução geométrica combina triangulação a laser e reconstrução por silhuetas (*Visual Hull*), integrando informações complementares sobre a superfície do objeto.
+
+A nuvem de pontos resultante constitui a entrada de duas cadeias de processamento: uma baseada em métodos geométricos clássicos e outra em técnicas de aprendizado profundo (*Deep Learning*).
+
+O objetivo do estudo é comparar essas abordagens quanto à remoção de ruído, à densificação, ao preenchimento de lacunas e à consistência geométrica, culminando na geração de malhas tridimensionais.
+
+## 2. Arquitetura do sistema
+
+O protótipo utiliza uma câmera RGB, um laser de linha e uma mesa giratória acionada por motor de passo NEMA 17, driver TMC2209 e microcontrolador ESP32. A comunicação entre o firmware e a aplicação Python ocorre por interface serial USB.
+
+O processo de reconstrução é organizado nas seguintes etapas:
+
+```mermaid
+flowchart TD
+    A[Calibração geométrica] --> B[Aquisição angular de imagens]
+    B --> C[Triangulação a laser]
+    B --> D[Visual Hull]
+    C --> E[Fusão geométrica: Nuvem 0]
+    D --> E
+    E --> F[S1 clássico: filtragem]
+    E --> G[S1 neural: filtragem]
+    F --> H[Limpeza geométrica comum]
+    G --> I[Limpeza geométrica comum]
+    H --> J[S2 clássico: Poisson]
+    I --> K[S2 neural: SDF]
+    J --> L[S3: diagnóstico e tratamento]
+    K --> M[S3: diagnóstico e tratamento]
+    L --> N[Malha final clássica]
+    M --> O[Malha final da cadeia neural]
+```
+
+### 2.1. Calibração e aquisição
+
+A calibração determina os parâmetros intrínsecos e de distorção da câmera, a equação do plano laser e a posição, direção e sentido do eixo de rotação da mesa.
+
+Os parâmetros são armazenados em formato JSON e utilizados nas etapas de aquisição e reconstrução.
+
+A captura registra uma imagem de fundo sem o objeto e pares de imagens com laser desligado (`off`) e ligado (`on`) para cada posição angular.
+
+O passo angular é configurável e deve dividir 360°. Uma varredura com passo de 1° corresponde a 360 posições e 720 imagens do objeto, além da imagem de fundo.
+
+### 2.2. Triangulação a laser
+
+A linha projetada é identificada pela subtração do canal vermelho das imagens `on` e `off`, restrita a uma região de interesse (ROI).
+
+A posição horizontal da linha é estimada por centroide ponderado de intensidade, com precisão subpixel.
+
+Após a correção da distorção óptica, os raios de projeção são intersectados com o plano laser calibrado. As coordenadas tridimensionais são transformadas para um referencial comum mediante compensação da rotação da mesa.
+
+As dimensões espaciais são expressas em milímetros.
+
+### 2.3. Reconstrução por silhuetas e fusão geométrica
+
+O método *Visual Hull* estima o volume compatível com as silhuetas do objeto nas diferentes vistas, por projeção e avaliação de uma grade volumétrica.
+
+A reconstrução fornece informações sobre a envoltória externa, incluindo regiões não observadas diretamente pelo laser.
+
+A fusão integra os pontos provenientes do laser e do casco visual em um referencial comum, preservando a identificação de origem e as medidas de entrada.
+
+A saída desta etapa é denominada **Nuvem 0**, utilizada como referência inicial para ambas as cadeias de processamento.
+
+## 3. Processamento e reconstrução de superfície
+
+A metodologia experimental estabelece duas cadeias de processamento independentes, submetidas às mesmas condições iniciais de aquisição e reconstrução geométrica.
+
+| Etapa | Métodos clássicos | Deep Learning |
+| --- | --- | --- |
+| S1 — Tratamento de ruído | Statistical Outlier Removal (SOR), Radius Outlier Removal (ROR) e Moving Least Squares (MLS). | Rede neural autossupervisionada de ponto cego, com agregação de vizinhança e estimativa da superfície local. |
+| S1 — Limpeza geométrica | Remoção de pontos associados à mesa, inconsistências geométricas, redundâncias e componentes isolados. | Mesmos critérios geométricos aplicados à cadeia clássica. |
+| S2 — Densificação e lacunas | Screened Poisson, estimação de normais e amostragem de superfície. | Função de distância neural (SDF), representada por uma MLP e regularizada pela equação eikonal. |
+| S3 — Consistência geométrica | Diagnóstico entre vistas, comparação laser–casco e correção rígida ou local opcional. | Mesmo procedimento de diagnóstico e tratamento opcional. |
+| Reconstrução final | Geração de malha e exportação STL e STEP. | Mesmo procedimento de geração e exportação de malha. |
+
+### 3.1. Processamento clássico
+
+A abordagem clássica emprega operadores estatísticos e geométricos para identificação de pontos discrepantes, suavização de superfícies, densificação e reconstrução tridimensional.
+
+São utilizados os seguintes métodos:
+
+- **Statistical Outlier Removal (SOR):** identificação de pontos discrepantes por meio da distribuição estatística das distâncias entre vizinhos.
+- **Radius Outlier Removal (ROR):** remoção de pontos com suporte insuficiente de vizinhança.
+- **Moving Least Squares (MLS):** suavização geométrica mediante aproximação local da superfície.
+- **Screened Poisson:** reconstrução de superfícies a partir da distribuição espacial dos pontos e de suas normais.
+- **Iterative Closest Point (ICP):** registro e diagnóstico de inconsistências geométricas.
+- **Marching Cubes:** extração de superfícies a partir de representações volumétricas.
+
+### 3.2. Processamento baseado em Deep Learning
+
+A abordagem neural investiga a utilização de modelos de aprendizado profundo aplicados diretamente às nuvens de pontos adquiridas pelo protótipo.
+
+Na etapa S1, o treinamento ocorre sobre a própria nuvem adquirida, sem necessidade de pesos pré-treinados ou bases de dados externas.
+
+A rede estima a posição do ponto a partir de sua vizinhança local, excluindo o próprio ponto da agregação de vizinhos.
+
+Na etapa S2, a superfície é representada implicitamente por uma função de distância neural (*Signed Distance Function — SDF*).
+
+A superfície reconstruída corresponde ao conjunto de nível zero da função aprendida. Os pontos candidatos são projetados sobre essa superfície e submetidos aos critérios geométricos empregados no método clássico.
+
+Esses critérios incluem limites de distância à nuvem existente e restrições associadas ao casco visual e à mesa.
+
+As cadeias de processamento possuem caráter híbrido, uma vez que os métodos neurais são integrados a operações geométricas convencionais.
+
+### 3.3. Reconstrução de malhas
+
+A etapa final combina reconstrução por Poisson, discretização volumétrica e Marching Cubes, com fechamento da base não observada.
+
+Os modelos resultantes são exportados nos formatos STL e STEP.
+
+A representação STEP é constituída por faces planas, não correspondendo a uma reconstrução por superfícies paramétricas ajustadas.
+
+## 4. Organização do repositório
 
 ```text
-scanner3d/
-├─ configuracao.json        ← o ÚNICO lugar com os dados do seu scanner (mesa, câmera, porta, tabuleiros)
-├─ requirements.txt
-├─ 00_arduino/              firmware do ESP32 (mesa giratória + laser)
-├─ 01_calibracao/           câmera, plano do laser e eixo da mesa  → calibracao.json
-├─ 02_escaneamento/         testes e captura das fotos             → capturas/<objeto>_<data>/
-├─ 03_nuvem_bruta/          etapas 00 a 03: laser + visual hull     → Resultados/<objeto>/<versão>/
-├─ 04_tratamento/           etapas 00 a 04: S1, S2, S3 e malha final
-└─ exemplos/suzanne/        nuvem bruta de exemplo
+scanner_3d/
+├── 00_arduino/
+│   └── mesa_giratoria/
+│       └── mesa_giratoria.ino
+├── 01_calibracao/
+│   ├── calibracao.py
+│   ├── calibracao.exemplo.json
+│   └── tabuleiros_calibracao_A4.pdf
+├── 02_escaneamento/
+│   ├── captura.py
+│   └── metadados.exemplo.json
+├── 03_nuvem_bruta/
+│   ├── etapa_00.py
+│   ├── etapa_01_laser.py
+│   ├── etapa_02_visual_hull.py
+│   ├── etapa_03_fusao.py
+│   └── execucao.exemplo.json
+├── 04_tratamento/
+│   ├── etapa_00.py
+│   ├── etapa_01_s1_classico.py
+│   ├── etapa_01_s1_deep.py
+│   ├── etapa_01_s1_final.py
+│   ├── etapa_02_s2_classico.py
+│   ├── etapa_02_s2_deep.py
+│   ├── etapa_03_s3_diagnostico.py
+│   ├── etapa_03_s3_tratamento.py
+│   ├── etapa_04_malha_final.py
+│   └── execucao.exemplo.json
+├── exemplos/
+│   └── suzanne/
+│       └── nuvem_0_bruta.ply
+├── configuracao.json
+├── requirements.txt
+├── .gitignore
+└── README.md
 ```
 
-Os arquivos `*.exemplo.json` mostram o formato do que cada pasta gera (exemplo: Suzanne).
+| Diretório | Descrição |
+| --- | --- |
+| `00_arduino` | Firmware responsável pelo controle da mesa giratória e do laser. |
+| `01_calibracao` | Calibração da câmera, plano laser e eixo de rotação. |
+| `02_escaneamento` | Aquisição automatizada das imagens. |
+| `03_nuvem_bruta` | Reconstrução geométrica e fusão das nuvens de pontos. |
+| `04_tratamento` | Processamento clássico, neural e reconstrução de malhas. |
+| `exemplos` | Dados experimentais disponibilizados para visualização. |
 
----
+## 5. Ambiente computacional
 
-## 0. Instalação (uma vez)
+### 5.1. Hardware
 
-**Python 3.12** (Windows). No Prompt de Comando, dentro da pasta `scanner3d`:
+| Componente | Especificação |
+| --- | --- |
+| Microcontrolador | ESP32 |
+| Motor de passo | NEMA 17 |
+| Driver | MKS TMC2209 |
+| Câmera | Multilaser Webcam WC-051 |
+| Sistema óptico | Laser de linha |
+| Sistema mecânico | Mesa giratória automatizada |
+| Alimentação do motor | Fonte 12 V / 5 A |
+| Comunicação | Interface serial USB |
 
-```bat
-python -m venv .venv
+### 5.2. Software e bibliotecas
+
+O ambiente computacional de referência utiliza Python 3.12 em Windows.
+
+O desenvolvimento do firmware utiliza Arduino IDE, suporte à arquitetura ESP32 e biblioteca AccelStepper.
+
+| Biblioteca | Aplicação |
+| --- | --- |
+| NumPy | Operações matriciais e processamento numérico. |
+| SciPy | Operações geométricas, vizinhanças e processamento volumétrico. |
+| OpenCV | Calibração, aquisição, segmentação e projeção de imagens. |
+| PySerial | Comunicação serial com o microcontrolador. |
+| Open3D | Processamento e reconstrução de nuvens de pontos. |
+| PyTorch | Implementação e treinamento dos modelos neurais. |
+| scikit-image | Reconstrução de malhas por Marching Cubes. |
+
+### 5.3. Dependências
+
+As dependências computacionais estão relacionadas no arquivo `requirements.txt`.
+
+```bash
+py -3.12 -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Toda vez que abrir um Prompt novo, ative de novo: `.venv\Scripts\activate`.
+## 6. Configuração e execução
 
-**Arduino IDE**: instale as placas ESP32 (Espressif) e a biblioteca **AccelStepper**.
+### 6.1. Configuração do sistema
 
----
+O arquivo `configuracao.json` centraliza os parâmetros físicos e computacionais utilizados durante a aquisição e calibração.
 
-## 1. Configuração — `configuracao.json`
+Entre os parâmetros configuráveis estão:
 
-Os valores que estão no arquivo são do scanner de referência. Troque pelos seus:
+- Diâmetro da mesa giratória.
+- Índice e resolução da câmera.
+- Porta de comunicação serial.
+- Dimensões dos tabuleiros de calibração.
+- Amplitude e passo angular.
+- Parâmetros associados à calibração do eixo de rotação.
 
-| Campo | O que é |
-|---|---|
-| `mesa_diametro_mm` | Diâmetro do tampo da mesa giratória (ex.: 250). O visual hull procura o objeto até metade disso a partir do eixo. |
-| `camera_indice` | Número da webcam (0, 1, 2…). Webcam de notebook costuma ser 0; a externa, 1. |
-| `resolucao` | Resolução da webcam, `[largura, altura]`. A calibração só vale nessa resolução. |
-| `porta_serial` | Porta do ESP32 (Gerenciador de Dispositivos → Portas COM). |
-| `tabuleiro_A` | Tabuleiro da câmera: `cantos` internos e `quadrado_mm` **medido** (5 quadrados com paquímetro ÷ 5). |
-| `tabuleiro_B` | Tabuleiro do laser e do eixo: `cantos`, `quadrado_mm` medido, `margem_mm` e `faixa_mm` (margem branca e faixa branca do recorte) e `espessura_mm` (papel + base). |
-| `calibracao_giro_max_graus`, `calibracao_passo_graus` | Etapa 3 da calibração: a mesa vai de −giro_max a +giro_max, de passo em passo. |
+Os parâmetros devem corresponder ao arranjo físico empregado durante a aquisição.
 
----
+### 6.2. Firmware e controle
 
-## 2. Firmware — `00_arduino/mesa_giratoria`
+| Função | GPIO |
+| --- | --- |
+| STEP | 18 |
+| DIR | 19 |
+| ENABLE | 21 |
+| LED | 23 |
+| LASER | 25 |
 
-1. Abra `mesa_giratoria.ino` no Arduino IDE. Placa: **ESP32 Dev Module**.
-2. Confira no topo do arquivo a pinagem (STEP 18, DIR 19, EN 21, LED 23, LASER 25) e o `MICROSTEP` (8), que tem que ser igual ao configurado no driver.
-3. Grave no ESP32 e **feche o Monitor Serial** (ele ocupa a porta).
+A configuração de referência utiliza 200 passos por revolução, microstepping de 1/8 e relação de transmissão de 1:1.
 
-Comandos do firmware (115200 baud): `?` teste · `L1`/`L0` laser · `G <graus>` gira e responde `OK G <ângulo>` quando parou · `A` ângulo atual · `Z` zera o ângulo.
+A comunicação serial opera a 115200 baud.
 
----
+### 6.3. Calibração e aquisição
 
-## 3. Calibração — `01_calibracao`
+A calibração compreende três fases: câmera, plano laser e eixo da mesa giratória.
 
-1. Imprima `tabuleiros_calibracao_A4.pdf` em **escala 100%** (desligue "ajustar à página"), cole em superfície rígida, meça 5 quadrados de cada tabuleiro e preencha `configuracao.json`.
-2. Rode:
-
-```bat
+```bash
 cd 01_calibracao
 python calibracao.py
-```
 
-| Etapa | O que fazer |
-|---|---|
-| 1/3 Câmera | Tabuleiro A na mão, a ~20–30 cm. Mude de lugar **e** de inclinação (~30°) e segure parado: a foto sai sozinha (ESPAÇO força). Pontos verdes = cantos já fotografados; cubra a imagem toda. ENTER com 10+ fotos. |
-| 2/3 Laser | Tabuleiro B apoiado e parado, com a linha do laser cruzando a faixa branca. ESPAÇO tira a foto apagada e a acesa. Faça 4+ poses mudando inclinação e distância. ENTER. |
-| 3/3 Eixo | Tabuleiro B preso firme na mesa, inclinado para a câmera. ESPAÇO: o motor gira sozinho e fotografa. Não toque na mesa. |
-
-No fim aparece o resumo (erro da câmera em px, resíduo do laser e do eixo em mm, laser × eixo em graus) e a pergunta **"Usar esta calibração como ATIVA? [s/N]"**. Com **s**:
-
-- a calibração anterior vai para `historico/<data>/`, com as fotos;
-- o novo `calibracao.json` é **copiado sozinho para `02_escaneamento` e `03_nuvem_bruta`**, substituindo a cópia antiga.
-
-Outros comandos: `python calibracao.py --conferir` (recalcula a ativa pelas fotos dela, não grava nada) e `python calibracao.py --distribuir` (copia a ativa de novo para 02 e 03).
-
-> Mexeu na câmera, no laser ou na mesa? Calibre de novo. As versões da nuvem bruta já criadas guardam a calibração com que foram feitas.
-
----
-
-## 4. Testes e escaneamento — `02_escaneamento`
-
-```bat
-cd ..\02_escaneamento
+cd ../02_escaneamento
 python captura.py --teste motor
 python captura.py --teste laser
 python captura.py --teste 360
 python captura.py suzanne --passo 1
 ```
 
-- `--teste motor`: gira 10° e mostra quanto a mesa girou (`--graus 5` muda o valor).
-- `--teste laser`: foto apagada + acesa; mostra a linha achada em verde e salva as três imagens em `testes\` com data e hora.
-- `--teste 360`: uma volta com o laser aceso e imagem ao vivo.
-- `suzanne --passo 1`: varredura de 1 em 1 grau (360 posições).
+A aquisição gera um diretório contendo:
 
-Na varredura:
-1. "RETIRE o objeto" → ENTER: fotografa só o fundo (`fundo.jpg`).
-2. "COLOQUE o objeto" no centro (linha amarela = eixo da mesa) → ENTER.
-3. Em cada posição: foto apagada, foto acesa, gira o passo. Q interrompe.
+- Imagem de fundo.
+- Imagens com laser desligado.
+- Imagens com laser ligado.
+- Metadados da aquisição.
 
-O passo tem que dividir 360 (0,5 · 1 · 2 · 3 · 4 · 5 · 10…). Opção `--exposicao -6` fixa a exposição.
+### 6.4. Reconstrução geométrica
 
-Saída: `capturas\suzanne_<AAAAMMDD-HHMMSS>\` com `fundo.jpg`, `pos_000_off.jpg`, `pos_000_on.jpg`, … e `metadados.json`.
+A partir da raiz do repositório:
 
----
+```bash
+cd 03_nuvem_bruta
 
-## 5. Nuvem bruta — `03_nuvem_bruta`
-
-```bat
-cd ..\03_nuvem_bruta
 python etapa_00.py
 python etapa_01_laser.py
 python etapa_02_visual_hull.py
 python etapa_03_fusao.py
 ```
 
-| Etapa | O que acontece |
-|---|---|
-| `etapa_00` | Menu: **1** novo objeto/versão · **2** atualizar dimensões · **3** voltar a uma versão existente. Na opção 1: cole o caminho da pasta da captura, nome (ex.: `Suzanne`), versão (ex.: `V1`), passo (o mesmo da captura) e dimensões aproximadas. Cria `Resultados\Suzanne\V1\` com uma cópia da calibração. |
-| `etapa_01_laser` | Desenhe um retângulo (ROI) em volta da região do laser e confirme com ENTER. Gera `laser_bruto.ply`. |
-| `etapa_02_visual_hull` | ROI incluindo o objeto em **todos** os ângulos. Gera o casco pelas silhuetas (usa `fundo.jpg`). No fim: "Ativar este Visual Hull? (s/n)" → **s**. Opções: `--tampo-auto`, `--voxel 0.5`, `--raio-mm` (padrão = metade de `mesa_diametro_mm`). |
-| `etapa_03_fusao` | Junta laser + casco sem descartar medidas → `Nuvem_0_<data>\nuvem_0_bruta.ply`. No visualizador, teclas 1–6 trocam as cores. |
+A etapa de inicialização estabelece os parâmetros da execução, incluindo identificação do objeto, versão, passo angular, dimensões aproximadas e dados de calibração.
 
-As etapas 01 a 03 trabalham sempre na versão ativada pela `etapa_00`.
+Os resultados são organizados por objeto e versão experimental.
 
----
+### 6.5. Processamento comparativo
 
-## 6. Tratamento — `04_tratamento`
+A partir da raiz do repositório, considerando uma execução completa identificada como `Suzanne/V1`:
 
-```bat
-cd ..\04_tratamento
-python etapa_00.py "..\03_nuvem_bruta\Resultados\Suzanne\V1"
+```bash
+cd 04_tratamento
+
+python etapa_00.py "../03_nuvem_bruta/Resultados/Suzanne/V1"
+
 python etapa_01_s1_classico.py
 python etapa_01_s1_deep.py
 python etapa_01_s1_final.py
+
 python etapa_02_s2_classico.py
 python etapa_02_s2_deep.py
+
 python etapa_03_s3_diagnostico.py
 python etapa_03_s3_tratamento.py
+
 python etapa_04_malha_final.py
 ```
 
-| Etapa | O que faz |
-|---|---|
-| `etapa_00` | Escolhe a versão a tratar (caminho completo ou relativo) e confere se ela tem calibração, casco e Nuvem_0. |
-| `etapa_01_s1_*` | S1: ruído e pontos soltos — clássico (SOR, ROR, MLS) e deep (rede auto-supervisionada treinada na própria nuvem); o `s1_final` aplica a mesma limpeza física às duas. |
-| `etapa_02_s2_*` | S2: densidade e lacunas — clássico (Poisson rastreado) e deep (função de distância neural). |
-| `etapa_03_s3_*` | S3: diagnóstico de desalinhamento e, por escolha sua (n/r/l/a), o tratamento. |
-| `etapa_04_malha_final` | Malha fechada em STL e STEP. |
+Os módulos utilizam os resultados produzidos pelas etapas precedentes, mantendo arquivos intermediários, parâmetros experimentais e registros de diagnóstico.
 
-Cada etapa usa o resultado **mais recente** da anterior. Tudo fica dentro da versão escolhida:
-`Resultados\Suzanne\V1\Nuvem_0_…\S1_Classico_…\S1_Final_…\S2_Classico_…\S3_…\S3_Tratamento_…\Malha_…`
+Essa estrutura permite a rastreabilidade das transformações aplicadas à nuvem de pontos ao longo do processamento.
 
----
+## 7. Exemplo experimental: Suzanne
 
-## 7. Exemplo: Suzanne
+O repositório inclui uma nuvem de pontos bruta obtida a partir do modelo Suzanne, disponível no Blender.
 
-A Suzanne é a "cabeça de macaco" do Blender (*Add → Mesh → Monkey*): qualquer pessoa consegue o
-modelo digital, imprimir e comparar o escaneamento com ele. Curvas, orelhas finas e concavidades
-(olhos, boca) testam bem o scanner.
+A geometria apresenta superfícies curvas, regiões côncavas e estruturas finas, permitindo investigar limitações de visibilidade, aquisição e reconstrução tridimensional.
 
-`exemplos/suzanne/nuvem_0_bruta.ply` é a saída da `etapa_03_fusao` para uma captura de 360 posições
-(passo de 1°): 150 177 pontos, sendo 88 915 do laser e 61 262 do visual hull, voxel de 0,5 mm. Abre
-no MeshLab, CloudCompare ou Open3D.
+| Parâmetro | Valor |
+| --- | ---: |
+| Passo angular | 1° |
+| Posições angulares | 360 |
+| Pontos provenientes da triangulação a laser | 88.915 |
+| Pontos provenientes do Visual Hull | 61.262 |
+| Total de pontos | 150.177 |
+| Resolução voxelar | 0,5 mm |
 
----
+**Arquivo experimental:** [nuvem_0_bruta.ply](exemplos/suzanne/nuvem_0_bruta.ply)
 
-## 8. O que não vai para o GitHub
+O arquivo contém coordenadas tridimensionais e atributos RGB, podendo ser visualizado em ferramentas como:
 
-O `.gitignore` deixa de fora o que é de cada pessoa: `calibracao.json` e as fotos da calibração,
-`capturas\`, `testes\`, `03_nuvem_bruta\Resultados\`, `execucao.json` e `.venv\`.
+- Open3D
+- CloudCompare
+- MeshLab
 
-## 9. Subir para o GitHub (GitHub Desktop)
+Os quantitativos apresentados caracterizam a aquisição experimental e não constituem, isoladamente, medidas de precisão dimensional.
 
-1. Instale o GitHub Desktop e entre na sua conta.
-2. *File → Add local repository* → escolha a pasta `scanner3d` → *create a repository* (se ele oferecer).
-3. Confira na lista da esquerda que só aparecem código, `*.exemplo.json`, o PDF e o exemplo da Suzanne.
-4. Escreva um resumo (ex.: "primeira versão") → *Commit to main* → *Publish repository*.
+O exemplo disponibilizado destina-se à visualização da nuvem bruta. A execução integral das etapas de tratamento requer os demais artefatos intermediários da reconstrução.
+
+## 8. Limitações e reprodutibilidade científica
+
+A reconstrução tridimensional está sujeita às limitações físicas e computacionais associadas ao sistema de aquisição.
+
+- A triangulação depende da visibilidade simultânea da linha laser e da câmera, da qualidade da calibração e das propriedades ópticas do objeto.
+- O Visual Hull não recupera concavidades que não se manifestam nas silhuetas observadas.
+- A densificação e o fechamento de superfícies introduzem geometria estimada computacionalmente.
+- Pontos inferidos não equivalem a novas medições físicas.
+- Os diagnósticos de consistência interna não substituem a comparação com uma referência geométrica independente para avaliação da exatidão absoluta.
+- As dependências computacionais não possuem versões fixadas no arquivo requirements.txt. As condições do ambiente devem ser registradas durante as avaliações experimentais.
+
+A organização modular do projeto permite a execução independente das etapas, a comparação entre abordagens e o acompanhamento das transformações geométricas aplicadas aos dados.
+
+Arquivos de calibração ativa, imagens de aquisição, ambientes virtuais e resultados intermediários locais são excluídos do versionamento pelo arquivo `.gitignore`.
+
+Os arquivos `*.exemplo.json` documentam a estrutura dos dados utilizados pelo sistema.
