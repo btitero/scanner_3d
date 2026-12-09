@@ -1,0 +1,103 @@
+{
+  "camera": {
+    "K": [
+      [
+        1756.6350179551346,
+        0.0,
+        1273.113288846228
+      ],
+      [
+        0.0,
+        1748.5653386003714,
+        680.6441601382896
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "dist": [
+      0.05599084715122422,
+      0.11626519658532451,
+      -0.0016409754516932184,
+      -0.0007410267060556351,
+      -1.2366062825021849
+    ],
+    "rms_px": 0.3448615304475247,
+    "imagem": [
+      2560,
+      1440
+    ],
+    "n_imagens": 12,
+    "descartadas": 0
+  },
+  "imagem": [
+    2560,
+    1440
+  ],
+  "laser": {
+    "normal": [
+      -0.8109326416065555,
+      0.022013415208492322,
+      0.584725286205302
+    ],
+    "d_mm": 186.4945717878276,
+    "rms_mm": 0.28481923776987406,
+    "n_pontos": 884,
+    "n_poses": 12
+  },
+  "eixo": {
+    "direcao": [
+      -0.0017511308043172435,
+      -0.9990972161442274,
+      0.04244627467470991
+    ],
+    "ponto": [
+      10.962310797956565,
+      34.2567585077386,
+      335.86172442120824
+    ],
+    "rms_mm": 0.18347493176185256,
+    "inclinacao_mesa_graus": 34.36218722219206,
+    "tabuleiro_deitado": false,
+    "n_imagens": 8,
+    "varredura_graus": 78.99615986224006,
+    "sentido_capturas": -1,
+    "sentido_mesa": -1
+  },
+  "correcao": {
+    "feita_em": "2026-11-26 18:30",
+    "motivo": "plano do laser da etapa 2 de 26/11 08:00 saiu ~3 mm deslocado: o tubo M&M (08:16) saiu ~26% mais fino e o encaixe_macho (17:06) saiu deformado. Plano corrigido pelas silhuetas do encaixe_macho_v1 (pontos do laser na superficie do casco: mediana 0.50 mm, antes 4.34 mm) e conferido no tubo mms_amarelo_v1 (raio 9.5 -> 14.2 mm, afinamento 1.15 -> 0.26 mm/100 mm). Camera e eixo nao mudaram.",
+    "laser_antes": {
+      "normal": [
+        -0.8110575799966342,
+        0.013288377655174117,
+        0.58481537338659
+      ],
+      "d_mm": 189.4945717878276,
+      "rms_mm": 0.28481923776987406,
+      "n_pontos": 884,
+      "n_poses": 12
+    },
+    "versao_antes": "old_v11_2026-11-26_08h10",
+    "correcao_anterior": {
+      "feita_em": "2026-11-25 21:53:37",
+      "motivo": "plano do laser da etapa 2 de 25/11 13:47 saiu 37 graus inclinado (ajuste usou praticamente uma pose so; uma pose com o tabuleiro mexendo). Trocado pelo plano do laser de 23/11 22:58 (v4), conferido nas varreduras macacos e castical: pontos do laser dentro das silhuetas (-0.19 e -0.12 mm) contra -3.7 e -3.2 mm com o errado.",
+      "laser_errado": {
+        "normal": [
+          -0.33517085101779664,
+          0.6248908636610288,
+          0.7051041831821588
+        ],
+        "d_mm": 243.76589225994192,
+        "rms_mm": 0.13524613025901008,
+        "n_pontos": 382,
+        "n_poses": 10
+      },
+      "laser_de": "old_v4_2026-11-23_22h58",
+      "versao_com_erro": "old_v6_2026-11-25_14h26"
+    }
+  },
+  "data": "2026-11-26 08:10:24"
+}

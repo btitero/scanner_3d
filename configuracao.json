@@ -1,0 +1,11 @@
+{
+    "_leia": "Dados do SEU scanner. Valores atuais = scanner de referencia (mesa de 250 mm). Explicacao de cada campo no README.md, secao 1.",
+    "mesa_diametro_mm": 250,
+    "camera_indice": 1,
+    "resolucao": [2560, 1440],
+    "porta_serial": "COM8",
+    "tabuleiro_A": {"cantos": [9, 6], "quadrado_mm": 12.52},
+    "tabuleiro_B": {"cantos": [8, 5], "quadrado_mm": 8.9, "margem_mm": 8.9, "faixa_mm": 17.8, "espessura_mm": 1.7},
+    "calibracao_giro_max_graus": 40,
+    "calibracao_passo_graus": 10
+}

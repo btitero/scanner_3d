@@ -1,0 +1,19 @@
+{
+    "_obs": "EXEMPLO (Suzanne, passo de 1 grau). O captura.py cria este arquivo sozinho em capturas/<nome>_<data>/metadados.json; o real lista TODAS as posicoes.",
+    "nome": "suzanne",
+    "passo_graus": 1.0,
+    "n_posicoes": 360,
+    "sentido": 1,
+    "data": "2026-11-26 21:35:12",
+    "firmware": "PRONTO scanner-mesa v2 passos_por_grau=4.4444",
+    "camera": {"indice": 1, "exposicao": -6.0},
+    "calibracao": {"arquivo": "C:\\scanner3d\\02_escaneamento\\calibracao.json", "data": "2026-11-26 08:10:24"},
+    "fundo": "fundo.jpg",
+    "fotos": [
+        {"off": "pos_000_off.jpg", "on": "pos_000_on.jpg", "angulo": 0.0},
+        {"off": "pos_001_off.jpg", "on": "pos_001_on.jpg", "angulo": 0.9},
+        {"off": "pos_002_off.jpg", "on": "pos_002_on.jpg", "angulo": 2.025}
+    ],
+    "fotos_instaveis": 0,
+    "interrompido": false
+}

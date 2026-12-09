@@ -1,0 +1,12 @@
+{
+    "_obs": "EXEMPLO (Suzanne). A etapa_00.py cria o execucao.json real nesta pasta e uma copia em Resultados/<objeto>/<versao>/.",
+    "pasta": "C:\\scanner3d\\02_escaneamento\\capturas\\suzanne_20261126-213512",
+    "nome": "Suzanne",
+    "versao": "V1",
+    "passo": 1.0,
+    "resultado": "C:\\scanner3d\\03_nuvem_bruta\\Resultados\\Suzanne\\V1",
+    "calibracao_sha256": "9856fba166b5ff46648302b3c1c6c08f1ededa064e3ffb6b109cdad0c06ed6d4",
+    "pares": 360,
+    "dimensao_caracteristica_mm": 84.4,
+    "dimensoes_objeto_mm": {"altura": 61.2, "largura": 84.4, "profundidade": 52.5}
+}

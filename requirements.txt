@@ -1,0 +1,8 @@
+# Python 3.12 (Windows). Instalar com:  pip install -r requirements.txt
+numpy
+opencv-python
+pyserial        # 01_calibracao e 02_escaneamento (ESP32)
+scipy           # 03_nuvem_bruta e 04_tratamento
+open3d          # visualizacao, Poisson (S2 classico), S3 e malha final
+scikit-image    # 04_tratamento/etapa_04_malha_final (marching cubes)
+torch           # 04_tratamento: S1 deep e S2 deep (roda em CPU)
